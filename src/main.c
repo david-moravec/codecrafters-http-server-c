@@ -7,6 +7,32 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
+#include "httprequest.h"
+
+#define BUFSIZE 3000
+
+const char *respond(const char *request, char *response, size_t size) {
+  HTTPRequest http_request = parse_request(request);
+  const char *resp = "HTTP/1.1 404 Not Found\r\n\r\n";
+
+  switch (http_request.type) {
+  case HTTPGet:
+    if (http_request.request_target.length == 1) {
+      resp = "HTTP/1.1 200 OK\r\n\r\n";
+    }
+    break;
+  case HTTPCorrupted:
+    resp = "HTTP/1.1 Could not parse reqest\r\n\r\n";
+    break;
+  }
+
+  memcpy(response, resp, strlen(resp));
+
+  response[strlen(resp)] = 0;
+
+  return response;
+}
+
 int main() {
   // Disable output buffering
   setbuf(stdout, NULL);
@@ -53,14 +79,18 @@ int main() {
     return 1;
   }
 
-  printf("Waiting for a client to connect...\n");
+  // printf("Waiting for a client to connect...\n");
   client_addr_len = sizeof(client_addr);
 
   int client =
       accept(server_fd, (struct sockaddr *)&client_addr, &client_addr_len);
-  printf("Client connected\n");
-  const char *response = "HTTP/1.1 200 OK\r\n\r\n";
-  send(client, response, strlen(response), 0);
+  // printf("Client connected\n");
+  //
+  char requestBuff[BUFSIZE];
+  char responseBuff[BUFSIZE];
+  recv(client, requestBuff, BUFSIZE, 0);
+  respond(requestBuff, responseBuff, BUFSIZE);
+  send(client, responseBuff, strlen(responseBuff), 0);
 
   close(server_fd);
 
