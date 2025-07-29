@@ -1,0 +1,45 @@
+#include <stdio.h>
+#include <string.h>
+
+#include "httprequest.h"
+#include "httpresponse.h"
+#include "httptokenizer.h"
+
+static const char *process_get_response(Token request_target, char *response,
+                                        size_t size) {
+  char request_target_null_terminated[request_target.length + 1];
+  memcpy(request_target_null_terminated, request_target.start,
+         request_target.length);
+  request_target_null_terminated[request_target.length] = 0;
+
+  if (request_target.length == 1 && *request_target.start == '/') {
+    sprintf(response, "HTTP/1.1 200 OK\r\n\r\n");
+  } else if (memcmp(request_target.start, "/echo", 5) == 0) {
+    const char *echoed = request_target_null_terminated + 6;
+    sprintf(response,
+            "HTTP/1.1 200 OK\r\nContent-Type: "
+            "text/plain\r\nContent-Length: %lu\r\n\r\n%s",
+            strlen(echoed), echoed);
+  }
+
+  return response;
+}
+
+const char *respond(const char *request, char *response, size_t size) {
+  HTTPRequest http_request = parse_request(request);
+  const char *resp = "HTTP/1.1 404 Not Found\r\n\r\n";
+  memcpy(response, resp, strlen(resp));
+
+  response[strlen(resp)] = 0;
+
+  switch (http_request.type) {
+  case HTTPGet:
+    return process_get_response(http_request.request_target, response, size);
+    break;
+  case HTTPCorrupted:
+    resp = "HTTP/1.1 Could not parse reqest\r\n\r\n";
+    break;
+  }
+
+  return response;
+}
