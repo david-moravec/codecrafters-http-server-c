@@ -3,6 +3,6 @@
 
 #include <stdlib.h>
 
-const char *respond(const char *request, char *response, size_t size);
+const char *respond(const char *request, char *response, size_t size, int fd);
 
 #endif

@@ -6,20 +6,17 @@
 #include <string.h>
 #include <sys/socket.h>
 #include <unistd.h>
+#include <wait.h>
 
 #include "httpresponse.h"
 
 #define BUFSIZE 3000
 
 int main() {
-  // Disable output buffering
   setbuf(stdout, NULL);
   setbuf(stderr, NULL);
 
-  // Uncomment this block to pass the first stage
-  //
   int server_fd, client_addr_len;
-  struct sockaddr_in client_addr;
 
   server_fd = socket(AF_INET, SOCK_STREAM, 0);
   if (server_fd == -1) {
@@ -53,17 +50,28 @@ int main() {
     return 1;
   }
 
-  // printf("Waiting for a client to connect...\n");
-  client_addr_len = sizeof(client_addr);
+  while (1) {
+    struct sockaddr_in client_addr;
 
-  int client =
-      accept(server_fd, (struct sockaddr *)&client_addr, &client_addr_len);
+    // printf("Waiting for a client to connect...\n");
+    client_addr_len = sizeof(client_addr);
 
-  char requestBuff[BUFSIZE];
-  char responseBuff[BUFSIZE];
-  recv(client, requestBuff, BUFSIZE, 0);
-  respond(requestBuff, responseBuff, BUFSIZE);
-  send(client, responseBuff, strlen(responseBuff), 0);
+    int client =
+        accept(server_fd, (struct sockaddr *)&client_addr, &client_addr_len);
+
+    int pid;
+    if ((pid = fork()) == 0) {
+      char requestBuff[BUFSIZE];
+      char responseBuff[BUFSIZE];
+      recv(client, requestBuff, BUFSIZE, 0);
+      respond(requestBuff, responseBuff, BUFSIZE, client);
+      send(client, responseBuff, strlen(responseBuff), 0);
+      exit(0);
+    } else {
+      close(client);
+      waitpid(-1, NULL, WNOHANG);
+    }
+  }
 
   close(server_fd);
 

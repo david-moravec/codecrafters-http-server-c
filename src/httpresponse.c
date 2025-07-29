@@ -1,5 +1,7 @@
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #include "httprequest.h"
 #include "httpresponse.h"
@@ -33,7 +35,7 @@ static const char *process_get_response(HTTPRequest request, char *response,
   return response;
 }
 
-const char *respond(const char *request, char *response, size_t size) {
+const char *respond(const char *request, char *response, size_t size, int fd) {
   HTTPRequest http_request = parse_request(request);
   const char *resp = "HTTP/1.1 404 Not Found\r\n\r\n";
   memcpy(response, resp, strlen(resp));
@@ -49,5 +51,6 @@ const char *respond(const char *request, char *response, size_t size) {
     break;
   }
 
+  close(fd);
   return response;
 }
