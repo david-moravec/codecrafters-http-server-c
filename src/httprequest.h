@@ -10,6 +10,7 @@ typedef enum { HTTPGet, HTTPCorrupted } HTTPRequestType;
 
 typedef struct {
   HTTPRequestType type;
+  Token user_agent;
   union {
     Token request_target;
   };

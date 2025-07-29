@@ -5,8 +5,9 @@
 #include "httpresponse.h"
 #include "httptokenizer.h"
 
-static const char *process_get_response(Token request_target, char *response,
+static const char *process_get_response(HTTPRequest request, char *response,
                                         size_t size) {
+  Token request_target = request.request_target;
   char request_target_null_terminated[request_target.length + 1];
   memcpy(request_target_null_terminated, request_target.start,
          request_target.length);
@@ -20,6 +21,13 @@ static const char *process_get_response(Token request_target, char *response,
             "HTTP/1.1 200 OK\r\nContent-Type: "
             "text/plain\r\nContent-Length: %lu\r\n\r\n%s",
             strlen(echoed), echoed);
+  } else if (memcmp(request_target.start, "/user-agent",
+                    request_target.length) == 0) {
+    Token user_agent = request.user_agent;
+    sprintf(response,
+            "HTTP/1.1 200 OK\r\nContent-Type: "
+            "text/plain\r\nContent-Length: %lu\r\n\r\n%s",
+            user_agent.length, user_agent.start);
   }
 
   return response;
@@ -34,7 +42,7 @@ const char *respond(const char *request, char *response, size_t size) {
 
   switch (http_request.type) {
   case HTTPGet:
-    return process_get_response(http_request.request_target, response, size);
+    return process_get_response(http_request, response, size);
     break;
   case HTTPCorrupted:
     resp = "HTTP/1.1 Could not parse reqest\r\n\r\n";

@@ -47,7 +47,8 @@ static bool is_alpha(char c) {
 }
 static bool is_numeric(char c) { return c >= '0' && c <= '9'; }
 static bool is_url_symbol(char c) {
-  return is_alpha(c) || is_numeric(c) || c == '?' || c == '=' || c == '/';
+  return is_alpha(c) || is_numeric(c) || c == '?' || c == '=' || c == '/' ||
+         c == '.';
 }
 static bool is_alphanumeric(char c) { return is_alpha(c) || is_numeric(c); }
 static bool is_host_address_symbol(char c) {
@@ -122,6 +123,14 @@ static TokenType host_address(Scanner *scanner) {
   return HOST_ADDRESS;
 }
 
+static TokenType user_agent_address(Scanner *scanner) {
+  while (is_url_symbol(peek(scanner))) {
+    advance(scanner);
+  }
+
+  return USER_AGENT_ADDRESS;
+}
+
 static TokenType determine_type(Scanner *scanner) {
   skip_whitespace(scanner);
   scanner->start = scanner->current;
@@ -129,6 +138,8 @@ static TokenType determine_type(Scanner *scanner) {
   if (is_alpha(peek(scanner))) {
     if (second_last_token_type == HOST) {
       return host_address(scanner);
+    } else if (second_last_token_type == USER_AGENT) {
+      return user_agent_address(scanner);
     }
     return literal(scanner);
   }

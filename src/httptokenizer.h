@@ -18,6 +18,7 @@ typedef enum {
   HTTP,
   ACCEPT,
   USER_AGENT,
+  USER_AGENT_ADDRESS,
 } TokenType;
 
 typedef struct {
