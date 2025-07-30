@@ -12,11 +12,15 @@
 
 #define BUFSIZE 3000
 
-int main() {
+int main(int argc, char **argv) {
   setbuf(stdout, NULL);
   setbuf(stderr, NULL);
 
   int server_fd, client_addr_len;
+
+  if (argc > 0) {
+    chdir(argv[2]);
+  }
 
   server_fd = socket(AF_INET, SOCK_STREAM, 0);
   if (server_fd == -1) {
@@ -53,7 +57,6 @@ int main() {
   while (1) {
     struct sockaddr_in client_addr;
 
-    // printf("Waiting for a client to connect...\n");
     client_addr_len = sizeof(client_addr);
 
     int client =
@@ -61,6 +64,8 @@ int main() {
 
     int pid;
     if ((pid = fork()) == 0) {
+      FILE *f;
+      f = fopen("./src/ahoj", "r");
       char requestBuff[BUFSIZE];
       char responseBuff[BUFSIZE];
       recv(client, requestBuff, BUFSIZE, 0);

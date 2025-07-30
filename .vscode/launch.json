@@ -9,9 +9,12 @@
             "request": "launch",
             "name": "Launch",
             "program": "${workspaceFolder}/src/a.out",
-            "args": [],
+            "args": ["--directory", "./src"],
             "cwd": "${workspaceFolder}",
-            "console": "externalTerminal"
+            "console": "externalTerminal",
+            "initCommands": [
+                "settings set target.process.follow-fork-mode child"
+            ]
         }
 
       

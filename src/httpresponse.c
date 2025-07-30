@@ -23,6 +23,24 @@ static const char *process_get_response(HTTPRequest request, char *response,
             "HTTP/1.1 200 OK\r\nContent-Type: "
             "text/plain\r\nContent-Length: %lu\r\n\r\n%s",
             strlen(echoed), echoed);
+  } else if (memcmp(request_target.start, "/files", 6) == 0) {
+    const char *file_path = request_target_null_terminated + 7;
+    FILE *f;
+    f = fopen(file_path, "r");
+    if (f == NULL) {
+      return response;
+    }
+    fseek(f, 0L, SEEK_END);
+    int size = ftell(f);
+    rewind(f);
+    char buffer[size + 1];
+    fread(buffer, sizeof(char), size, f);
+    buffer[size] = 0;
+    printf("File contents:\n%s\n", buffer);
+    sprintf(response,
+            "HTTP/1.1 200 OK\r\nContent-Type: "
+            "application/octet-stream\r\nContent-Length: %d\r\n\r\n%s",
+            size, buffer);
   } else if (memcmp(request_target.start, "/user-agent",
                     request_target.length) == 0) {
     Token user_agent = request.user_agent;

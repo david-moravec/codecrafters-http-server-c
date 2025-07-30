@@ -48,7 +48,7 @@ static bool is_alpha(char c) {
 static bool is_numeric(char c) { return c >= '0' && c <= '9'; }
 static bool is_url_symbol(char c) {
   return is_alpha(c) || is_numeric(c) || c == '?' || c == '=' || c == '/' ||
-         c == '.';
+         c == '.' || c == '_';
 }
 static bool is_alphanumeric(char c) { return is_alpha(c) || is_numeric(c); }
 static bool is_host_address_symbol(char c) {
@@ -75,6 +75,15 @@ static TokenType literal(Scanner *scanner) {
   switch (scanner->start[0]) {
   case 'A':
     return check_keyword(scanner, 1, 5, "ccept", ACCEPT);
+  case 'C':
+    if (memcmp(&scanner->start[0], "Content-", 8)) {
+      switch (scanner->start[8]) {
+      case 'L':
+        return check_keyword(scanner, 9, 5, "ength", CONTENT_LENGTH);
+      case 'T':
+        return check_keyword(scanner, 9, 3, "ype", CONTENT_TYPE);
+      }
+    }
   case 'G':
     return check_keyword(scanner, 1, 2, "ET", GET);
   case 'H':
@@ -84,6 +93,8 @@ static TokenType literal(Scanner *scanner) {
     case 'o':
       return check_keyword(scanner, 2, 2, "st", HOST);
     }
+  case 'P':
+    return check_keyword(scanner, 1, 3, "OST", POST);
   case 'U':
     return check_keyword(scanner, 1, 9, "ser-Agent", USER_AGENT);
 
@@ -180,7 +191,20 @@ static Token create_token(Scanner *scanner) {
   return token;
 }
 
-Token *tokenize_request(const char *request_str) {
+#define TOKEN_UNDEF (Token){.type = UNDEF, .length = 1, .start = 0}
+
+void init_http_request(HTTPRequest *request) {
+  request->type = TOKEN_UNDEF;
+  request->request_target = TOKEN_UNDEF;
+  request->host = TOKEN_UNDEF;
+  request->user_agent = TOKEN_UNDEF;
+  request->accept = TOKEN_UNDEF;
+  request->content_type = TOKEN_UNDEF;
+  request->content_length = TOKEN_UNDEF;
+  request->request_body = 0;
+}
+
+HTTPRequest tokenize_request(const char *request_str) {
   Scanner scanner;
   scanner.start = request_str;
   scanner.current = request_str;
@@ -195,7 +219,7 @@ Token *tokenize_request(const char *request_str) {
     i++;
   }
 
-  Token *result = (Token *)malloc(sizeof(Token) * i + 1);
+  Token *result = (Token *)malloc(sizeof(Token) * (i + 1));
   memcpy(result, tokens, sizeof(Token) * i);
   result[i] = token_end();
 

@@ -5,11 +5,14 @@
 
 typedef enum {
   GET,
+  POST,
   STR,
   UNDEF,
   COLON,
   ASTERISK,
   FORWARD_SLASH,
+  CONTENT_TYPE,
+  CONTENT_LENGTH,
   URL_PATH,
   NUMBER,
   END,
@@ -27,6 +30,18 @@ typedef struct {
   size_t length;
 } Token;
 
-Token *tokenize_request(const char *request);
+typedef struct {
+  Token type;
+  Token request_target;
+  Token host;
+  Token user_agent;
+  Token accept;
+  Token content_type;
+  Token content_length;
+  char *request_body;
+} HTTPRequest;
+
+HTTPRequest tokenize_request(const char *request);
+void init_http_request(HTTPRequest* request);
 
 #endif
