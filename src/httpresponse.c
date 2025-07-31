@@ -5,11 +5,17 @@
 
 #include "httprequest.h"
 #include "httpresponse.h"
-#include "httptokenizer.h"
+
+static const char *process_post_response(HTTPRequest request, char *response,
+                                         size_t size) {
+  sprintf(response, "HTTP/1.1 200 Created\r\n\r\n");
+
+  return response;
+}
 
 static const char *process_get_response(HTTPRequest request, char *response,
                                         size_t size) {
-  Token request_target = request.request_target;
+  Token request_target = request.target;
   char request_target_null_terminated[request_target.length + 1];
   memcpy(request_target_null_terminated, request_target.start,
          request_target.length);
@@ -36,7 +42,6 @@ static const char *process_get_response(HTTPRequest request, char *response,
     char buffer[size + 1];
     fread(buffer, sizeof(char), size, f);
     buffer[size] = 0;
-    printf("File contents:\n%s\n", buffer);
     sprintf(response,
             "HTTP/1.1 200 OK\r\nContent-Type: "
             "application/octet-stream\r\nContent-Length: %d\r\n\r\n%s",
@@ -60,11 +65,14 @@ const char *respond(const char *request, char *response, size_t size, int fd) {
 
   response[strlen(resp)] = 0;
 
-  switch (http_request.type) {
-  case HTTPGet:
+  switch (http_request.type.type) {
+  case GET:
     return process_get_response(http_request, response, size);
     break;
-  case HTTPCorrupted:
+  case POST:
+    return process_post_response(http_request, response, size);
+    break;
+  default:
     resp = "HTTP/1.1 Could not parse reqest\r\n\r\n";
     break;
   }

@@ -4,16 +4,36 @@
 
 #include <stdio.h>
 
-#include "httptokenizer.h"
-
-typedef enum { HTTPGet, HTTPCorrupted } HTTPRequestType;
+typedef enum {
+  GET,
+  POST,
+  PATH,
+  HOST,
+  USER_AGENT,
+  ACCEPT,
+  HTTP_VERSION,
+  CONTENT_TYPE,
+  CONTENT_LENGTH,
+  BODY,
+  UNDEF,
+} TokenType;
 
 typedef struct {
-  HTTPRequestType type;
+  TokenType type;
+  const char *start;
+  size_t length;
+} Token;
+
+typedef struct {
+  Token type;
+  Token target;
+  Token http_version;
+  Token host;
   Token user_agent;
-  union {
-    Token request_target;
-  };
+  Token accept;
+  Token content_type;
+  Token content_length;
+  Token body;
 } HTTPRequest;
 
 HTTPRequest parse_request(const char *request);
