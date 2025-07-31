@@ -155,6 +155,23 @@ static TokenType request_body_specifier(Scanner *scanner) {
   return BODY;
 }
 
+static TokenType determine_header(Scanner *scanner) {
+  switch (scanner->start[0]) {
+  case 'H':
+    return host_address(scanner);
+  case 'U':
+    return user_agent_address(scanner);
+  case 'A':
+    return accept_specifier(scanner);
+  case 'C': {
+    TokenType result = content_type_specifier(scanner);
+    return result == UNDEF ? content_length_specifier(scanner) : result;
+  }
+  default:
+    return UNDEF;
+  }
+}
+
 static Token create_token(Scanner *scanner,
                           TokenType (*determine_type)(Scanner *)) {
   scanner->start = scanner->current;
@@ -188,11 +205,11 @@ HTTPRequest parse_request(const char *request_str) {
   request.type = create_token(&scanner, create_type_token);
   request.target = create_token(&scanner, normal_path);
   request.http_version = create_token(&scanner, http_version);
-  request.host = create_token(&scanner, host_address);
-  request.user_agent = create_token(&scanner, user_agent_address);
-  request.accept = create_token(&scanner, accept_specifier);
-  request.content_type = create_token(&scanner, content_type_specifier);
-  request.content_length = create_token(&scanner, content_length_specifier);
+  request.host = create_token(&scanner, determine_header);
+  request.user_agent = create_token(&scanner, determine_header);
+  request.accept = create_token(&scanner, determine_header);
+  request.content_type = create_token(&scanner, determine_header);
+  request.content_length = create_token(&scanner, determine_header);
   request.body = create_token(&scanner, request_body_specifier);
 
   return request;
