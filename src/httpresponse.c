@@ -8,7 +8,20 @@
 
 static const char *process_post_response(HTTPRequest request, char *response,
                                          size_t size) {
-  sprintf(response, "HTTP/1.1 200 Created\r\n\r\n");
+  Token request_target = request.target;
+  char request_target_null_terminated[request_target.length + 1];
+  memcpy(request_target_null_terminated, request_target.start,
+         request_target.length);
+  request_target_null_terminated[request_target.length] = 0;
+
+  if (memcmp(request_target.start, "/files", 6) == 0) {
+    const char *file_path = request_target_null_terminated + 7;
+    FILE *fp;
+    fp = fopen(file_path, "a");
+    fprintf(fp, "%.*s", (int)request.body.length, request.body.start);
+    fclose(fp);
+    sprintf(response, "HTTP/1.1 201 Created\r\n\r\n");
+  }
 
   return response;
 }

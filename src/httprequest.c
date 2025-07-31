@@ -148,7 +148,7 @@ static TokenType content_length_specifier(Scanner *scanner) {
 }
 
 static TokenType request_body_specifier(Scanner *scanner) {
-  while (is_path_symbol(peek(scanner))) {
+  while (!is_at_end(scanner)) {
     advance(scanner);
   }
 
