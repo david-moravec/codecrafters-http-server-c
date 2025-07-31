@@ -6,13 +6,49 @@
 #include "httprequest.h"
 #include "httpresponse.h"
 
-static const char *process_post_response(HTTPRequest request, char *response,
-                                         size_t size) {
+static const char *
+construct_html_response(const char *status, const char *content_type,
+                        int content_length, const char *content_encoding,
+                        const char *content, char *response_buff,
+                        size_t buffsize) {
+  snprintf(response_buff, buffsize, "HTTP/1.1 %s\r\n", status);
+
+  if (content_type != NULL) {
+    char buff[1024];
+    sprintf(buff, "Content-Type: %s\r\n", content_type);
+    strcat(response_buff, buff);
+  }
+  if (content_length >= 0) {
+    char buff[1024];
+    sprintf(buff, "Content-Length: %d\r\n", content_length);
+    strcat(response_buff, buff);
+  }
+  if (content_encoding != NULL) {
+    char buff[1024];
+    sprintf(buff, "Content-Encoding: %s\r\n", content_encoding);
+    strcat(response_buff, buff);
+  }
+  strcat(response_buff, "\r\n");
+  if (content != NULL) {
+    strcat(response_buff, content);
+  }
+
+  return response_buff;
+}
+
+static const char *process_post_response(HTTPRequest request,
+                                         char *response_buff, size_t buffsize) {
   Token request_target = request.target;
   char request_target_null_terminated[request_target.length + 1];
   memcpy(request_target_null_terminated, request_target.start,
          request_target.length);
   request_target_null_terminated[request_target.length] = 0;
+
+  const char *status = "200 OK";
+  int content_length = -1;
+  const char *content_type = NULL;
+  const char *content_encoding = NULL;
+  const char *content = NULL;
 
   if (memcmp(request_target.start, "/files", 6) == 0) {
     const char *file_path = request_target_null_terminated + 7;
@@ -20,34 +56,40 @@ static const char *process_post_response(HTTPRequest request, char *response,
     fp = fopen(file_path, "a");
     fprintf(fp, "%.*s", (int)request.body.length, request.body.start);
     fclose(fp);
-    sprintf(response, "HTTP/1.1 201 Created\r\n\r\n");
+    status = "201 Created";
   }
 
-  return response;
+  return construct_html_response(status, content_type, content_length,
+                                 content_encoding, content, response_buff,
+                                 buffsize);
 }
 
-static const char *process_get_response(HTTPRequest request, char *response,
-                                        size_t size) {
+static const char *process_get_response(HTTPRequest request,
+                                        char *response_buff, size_t buffsize) {
   Token request_target = request.target;
   char request_target_null_terminated[request_target.length + 1];
   memcpy(request_target_null_terminated, request_target.start,
          request_target.length);
   request_target_null_terminated[request_target.length] = 0;
 
+  const char *status = "200 OK";
+  int content_length = -1;
+  const char *content_type = NULL;
+  const char *content = NULL;
+  const char *content_encoding = NULL;
+
   if (request_target.length == 1 && *request_target.start == '/') {
-    sprintf(response, "HTTP/1.1 200 OK\r\n\r\n");
   } else if (memcmp(request_target.start, "/echo", 5) == 0) {
     const char *echoed = request_target_null_terminated + 6;
-    sprintf(response,
-            "HTTP/1.1 200 OK\r\nContent-Type: "
-            "text/plain\r\nContent-Length: %lu\r\n\r\n%s",
-            strlen(echoed), echoed);
+    content_type = "text/plain";
+    content_length = strlen(echoed);
+    content = echoed;
   } else if (memcmp(request_target.start, "/files", 6) == 0) {
     const char *file_path = request_target_null_terminated + 7;
     FILE *f;
     f = fopen(file_path, "r");
     if (f == NULL) {
-      return response;
+      return response_buff;
     }
     fseek(f, 0L, SEEK_END);
     int size = ftell(f);
@@ -55,41 +97,54 @@ static const char *process_get_response(HTTPRequest request, char *response,
     char buffer[size + 1];
     fread(buffer, sizeof(char), size, f);
     buffer[size] = 0;
-    sprintf(response,
-            "HTTP/1.1 200 OK\r\nContent-Type: "
-            "application/octet-stream\r\nContent-Length: %d\r\n\r\n%s",
-            size, buffer);
+
+    content_type = "application/octet-stream";
+    content_length = size;
+    content = buffer;
   } else if (memcmp(request_target.start, "/user-agent",
                     request_target.length) == 0) {
     Token user_agent = request.user_agent;
-    sprintf(response,
-            "HTTP/1.1 200 OK\r\nContent-Type: "
-            "text/plain\r\nContent-Length: %lu\r\n\r\n%s",
-            user_agent.length, user_agent.start);
+    content_type = "text/plain";
+    content_length = user_agent.length;
+    content = user_agent.start;
+  } else {
+    status = "404 Not Found";
   }
 
-  return response;
+  if (request.accept_encoding.type != UNDEF) {
+    Token encoding = request.accept_encoding;
+    if (memcmp(encoding.start, "gzip", 4) == 0 && encoding.length == 4) {
+      char buff[1024];
+      memset(buff, 0, 1024);
+      memcpy(buff, encoding.start, encoding.length);
+      content_encoding = buff;
+    }
+  }
+
+  return construct_html_response(status, content_type, content_length,
+                                 content_encoding, content, response_buff,
+                                 buffsize);
 }
 
-const char *respond(const char *request, char *response, size_t size, int fd) {
+const char *respond(const char *request, char *response_buff, size_t buffsize,
+                    int fd) {
   HTTPRequest http_request = parse_request(request);
   const char *resp = "HTTP/1.1 404 Not Found\r\n\r\n";
-  memcpy(response, resp, strlen(resp));
+  memcpy(response_buff, resp, strlen(resp));
 
-  response[strlen(resp)] = 0;
+  response_buff[strlen(resp)] = 0;
 
   switch (http_request.type.type) {
   case GET:
-    return process_get_response(http_request, response, size);
+    return process_get_response(http_request, response_buff, buffsize);
     break;
   case POST:
-    return process_post_response(http_request, response, size);
+    return process_post_response(http_request, response_buff, buffsize);
     break;
   default:
-    resp = "HTTP/1.1 Could not parse reqest\r\n\r\n";
     break;
   }
 
   close(fd);
-  return response;
+  return response_buff;
 }

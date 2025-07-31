@@ -11,6 +11,7 @@ typedef enum {
   HOST,
   USER_AGENT,
   ACCEPT,
+  ACCEPT_ENCODING,
   HTTP_VERSION,
   CONTENT_TYPE,
   CONTENT_LENGTH,
@@ -31,6 +32,7 @@ typedef struct {
   Token host;
   Token user_agent;
   Token accept;
+  Token accept_encoding;
   Token content_type;
   Token content_length;
   Token body;

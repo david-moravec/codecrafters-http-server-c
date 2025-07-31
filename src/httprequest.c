@@ -69,6 +69,17 @@ static TokenType check_keyword(Scanner *scanner, size_t start_check_at,
   return UNDEF;
 }
 
+static TokenType check_header(Scanner *scanner, const char *header_str,
+                              TokenType header_token) {
+  int len = strlen(header_str);
+  if (memcmp(scanner->start, header_str, len) == 0 &&
+      scanner->current - scanner->start == len) {
+    return header_token;
+  }
+
+  return UNDEF;
+}
+
 static TokenType create_type_token(Scanner *scanner) {
   while (is_alpha(peek(scanner))) {
     advance(scanner);
@@ -101,12 +112,11 @@ static TokenType http_version(Scanner *scanner) {
 }
 
 static TokenType header_specifier(Scanner *scanner, const char *header_str,
-                                  TokenType header) {
+                                  TokenType header_token) {
   while (is_alpha(peek(scanner))) {
     advance(scanner);
   }
-  TokenType result =
-      check_keyword(scanner, 0, strlen(header_str), header_str, header);
+  TokenType result = check_header(scanner, header_str, header_token);
 
   if (result == UNDEF) {
     return result;
@@ -139,6 +149,11 @@ static TokenType accept_specifier(Scanner *scanner) {
   return header_specifier(scanner, "Accept", ACCEPT);
 }
 
+static TokenType accept_encoding_specifier(Scanner *scanner) {
+  printf("\n\n\n%s", scanner->start);
+  return header_specifier(scanner, "Accept-Encoding", ACCEPT_ENCODING);
+}
+
 static TokenType content_type_specifier(Scanner *scanner) {
   return header_specifier(scanner, "Content-Type", CONTENT_TYPE);
 }
@@ -161,8 +176,10 @@ static TokenType determine_header(Scanner *scanner) {
     return host_address(scanner);
   case 'U':
     return user_agent_address(scanner);
-  case 'A':
-    return accept_specifier(scanner);
+  case 'A': {
+    TokenType result = accept_specifier(scanner);
+    return result == UNDEF ? accept_encoding_specifier(scanner) : result;
+  }
   case 'C': {
     TokenType result = content_type_specifier(scanner);
     return result == UNDEF ? content_length_specifier(scanner) : result;
@@ -208,6 +225,7 @@ HTTPRequest parse_request(const char *request_str) {
   request.host = create_token(&scanner, determine_header);
   request.user_agent = create_token(&scanner, determine_header);
   request.accept = create_token(&scanner, determine_header);
+  request.accept_encoding = create_token(&scanner, determine_header);
   request.content_type = create_token(&scanner, determine_header);
   request.content_length = create_token(&scanner, determine_header);
   request.body = create_token(&scanner, request_body_specifier);
