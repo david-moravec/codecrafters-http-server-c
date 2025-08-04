@@ -77,6 +77,7 @@ static const char *process_get_response(HTTPRequest request,
   const char *content_type = NULL;
   const char *content = NULL;
   const char *content_encoding = NULL;
+  char file_buffer[buffsize];
 
   if (request_target.length == 1 && *request_target.start == '/') {
   } else if (memcmp(request_target.start, "/echo", 5) == 0) {
@@ -94,13 +95,12 @@ static const char *process_get_response(HTTPRequest request,
     fseek(f, 0L, SEEK_END);
     int size = ftell(f);
     rewind(f);
-    char buffer[size + 1];
-    fread(buffer, sizeof(char), size, f);
-    buffer[size] = 0;
+    fread(file_buffer, sizeof(char), size, f);
+    file_buffer[size] = 0;
 
     content_type = "application/octet-stream";
     content_length = size;
-    content = buffer;
+    content = file_buffer;
   } else if (memcmp(request_target.start, "/user-agent",
                     request_target.length) == 0) {
     Token user_agent = request.user_agent;

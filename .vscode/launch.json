@@ -9,7 +9,7 @@
             "request": "launch",
             "name": "Launch",
             "program": "${workspaceFolder}/src/a.out",
-            "args": ["--directory", "./src"],
+            "args": ["--directory", "/tmp/data/http-server-tester"],
             "cwd": "${workspaceFolder}",
             "console": "externalTerminal",
             "initCommands": [

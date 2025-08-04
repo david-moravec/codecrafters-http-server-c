@@ -15,14 +15,17 @@ typedef struct {
 } Scanner;
 
 static char peek(Scanner *scanner) { return *scanner->current; };
+
 static char advance(Scanner *scanner) {
   scanner->current++;
   return scanner->current[-1];
 }
+
 static char advance_by(Scanner *scanner, size_t offset) {
   scanner->current = scanner->current + offset;
   return scanner->current[-1];
 }
+
 static bool match(Scanner *scanner, char c) {
   if (peek(scanner) == c) {
     advance(scanner);
@@ -30,13 +33,30 @@ static bool match(Scanner *scanner, char c) {
   }
   return false;
 }
+
 static bool is_at_end(Scanner *scanner) { return peek(scanner) == '\0'; }
+
+static char peek_next(Scanner *scanner) {
+  if (is_at_end(scanner))
+    return '\0';
+  return scanner->current[1];
+}
+
+static bool match_rn(Scanner *scanner) {
+  bool rn_matched = peek(scanner) == '\r' && peek_next(scanner) == '\n';
+
+  if (rn_matched) {
+    advance(scanner);
+    advance(scanner);
+  }
+
+  return rn_matched;
+}
+
 static void skip_whitespace(Scanner *scanner) {
   for (;;) {
     switch (peek(scanner)) {
     case ' ':
-    case '\n':
-    case '\r':
       advance(scanner);
       break;
     default:
@@ -81,6 +101,7 @@ static TokenType check_header(Scanner *scanner, const char *header_str,
 }
 
 static TokenType create_type_token(Scanner *scanner) {
+  scanner->start = scanner->current;
   while (is_alpha(peek(scanner))) {
     advance(scanner);
   }
@@ -96,6 +117,7 @@ static TokenType create_type_token(Scanner *scanner) {
 }
 
 static TokenType normal_path(Scanner *scanner) {
+  scanner->start = scanner->current;
   while (is_path_symbol(peek(scanner))) {
     advance(scanner);
   }
@@ -104,6 +126,7 @@ static TokenType normal_path(Scanner *scanner) {
 }
 
 static TokenType http_version(Scanner *scanner) {
+  scanner->start = scanner->current;
   while (is_path_symbol(peek(scanner))) {
     advance(scanner);
   }
@@ -150,7 +173,6 @@ static TokenType accept_specifier(Scanner *scanner) {
 }
 
 static TokenType accept_encoding_specifier(Scanner *scanner) {
-  printf("\n\n\n%s", scanner->start);
   return header_specifier(scanner, "Accept-Encoding", ACCEPT_ENCODING);
 }
 
@@ -163,6 +185,8 @@ static TokenType content_length_specifier(Scanner *scanner) {
 }
 
 static TokenType request_body_specifier(Scanner *scanner) {
+  scanner->start = scanner->current;
+
   while (!is_at_end(scanner)) {
     advance(scanner);
   }
@@ -171,32 +195,48 @@ static TokenType request_body_specifier(Scanner *scanner) {
 }
 
 static TokenType determine_header(Scanner *scanner) {
+  TokenType result;
+  scanner->start = scanner->current;
+
+  if (match_rn(scanner)) {
+    return request_body_specifier(scanner);
+  }
+
   switch (scanner->start[0]) {
   case 'H':
-    return host_address(scanner);
+    result = host_address(scanner);
+    break;
   case 'U':
-    return user_agent_address(scanner);
+    result = user_agent_address(scanner);
+    break;
   case 'A': {
-    TokenType result = accept_specifier(scanner);
-    return result == UNDEF ? accept_encoding_specifier(scanner) : result;
+    result = accept_specifier(scanner);
+    if (result == UNDEF) {
+      result = accept_encoding_specifier(scanner);
+    }
+    break;
   }
   case 'C': {
-    TokenType result = content_type_specifier(scanner);
-    return result == UNDEF ? content_length_specifier(scanner) : result;
+    result = content_type_specifier(scanner);
+    if (result == UNDEF) {
+      result = content_length_specifier(scanner);
+    }
+    break;
   }
   default:
-    return UNDEF;
+    result = UNDEF;
   }
+
+  return result;
 }
 
 static Token create_token(Scanner *scanner,
                           TokenType (*determine_type)(Scanner *)) {
-  scanner->start = scanner->current;
   Token token;
   token.type = determine_type(scanner);
   token.start = scanner->start;
   token.length = scanner->current - scanner->start;
-  skip_whitespace(scanner);
+  match_rn(scanner);
   return token;
 }
 
@@ -206,6 +246,7 @@ void init_http_request(HTTPRequest *request) {
   request->host = TOKEN_UNDEF;
   request->user_agent = TOKEN_UNDEF;
   request->accept = TOKEN_UNDEF;
+  request->accept_encoding = TOKEN_UNDEF;
   request->content_type = TOKEN_UNDEF;
   request->content_length = TOKEN_UNDEF;
   request->body = TOKEN_UNDEF;
@@ -220,15 +261,40 @@ HTTPRequest parse_request(const char *request_str) {
   init_http_request(&request);
 
   request.type = create_token(&scanner, create_type_token);
+  skip_whitespace(&scanner);
   request.target = create_token(&scanner, normal_path);
+  skip_whitespace(&scanner);
   request.http_version = create_token(&scanner, http_version);
-  request.host = create_token(&scanner, determine_header);
-  request.user_agent = create_token(&scanner, determine_header);
-  request.accept = create_token(&scanner, determine_header);
-  request.accept_encoding = create_token(&scanner, determine_header);
-  request.content_type = create_token(&scanner, determine_header);
-  request.content_length = create_token(&scanner, determine_header);
-  request.body = create_token(&scanner, request_body_specifier);
+
+  while (!is_at_end(&scanner)) {
+    Token token = create_token(&scanner, determine_header);
+
+    switch (token.type) {
+    case HOST:
+      request.host = token;
+      break;
+    case USER_AGENT:
+      request.user_agent = token;
+      break;
+    case ACCEPT:
+      request.accept = token;
+      break;
+    case ACCEPT_ENCODING:
+      request.accept_encoding = token;
+      break;
+    case CONTENT_TYPE:
+      request.content_type = token;
+      break;
+    case CONTENT_LENGTH:
+      request.content_length = token;
+      break;
+    case BODY:
+      request.body = token;
+      break;
+    default:
+      printf("Unsupported request token type\n");
+    }
+  }
 
   return request;
 }
