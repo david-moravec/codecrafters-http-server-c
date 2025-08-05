@@ -44,7 +44,7 @@ static const char *process_post_response(HTTPRequest request,
          request_target.length);
   request_target_null_terminated[request_target.length] = 0;
 
-  const char *status = "200 OK";
+  const char *status = "404 Not Found";
   int content_length = -1;
   const char *content_type = NULL;
   const char *content_encoding = NULL;
@@ -54,9 +54,11 @@ static const char *process_post_response(HTTPRequest request,
     const char *file_path = request_target_null_terminated + 7;
     FILE *fp;
     fp = fopen(file_path, "a");
-    fprintf(fp, "%.*s", (int)request.body.length, request.body.start);
-    fclose(fp);
-    status = "201 Created";
+    if (fp != NULL) {
+      fprintf(fp, "%.*s", (int)request.body.length, request.body.start);
+      fclose(fp);
+      status = "201 Created";
+    }
   }
 
   return construct_html_response(status, content_type, content_length,
@@ -113,11 +115,20 @@ static const char *process_get_response(HTTPRequest request,
 
   if (request.accept_encoding.type != UNDEF) {
     Token encoding = request.accept_encoding;
-    if (memcmp(encoding.start, "gzip", 4) == 0 && encoding.length == 4) {
-      char buff[1024];
-      memset(buff, 0, 1024);
-      memcpy(buff, encoding.start, encoding.length);
-      content_encoding = buff;
+    char encoding_terminated[encoding.length + 1];
+    memcpy(encoding_terminated, encoding.start, encoding.length);
+    encoding_terminated[encoding.length] = 0;
+    char *split;
+    split = strtok(encoding_terminated, ", ");
+    while (split) {
+      if (memcmp(split, "gzip", 4) == 0 && strlen(split) == 4) {
+        char buff[5];
+        memset(buff, 0, 5);
+        memcpy(buff, split, 4);
+        content_encoding = buff;
+        break;
+      }
+      split = strtok(NULL, ", ");
     }
   }
 

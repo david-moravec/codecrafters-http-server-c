@@ -153,7 +153,8 @@ static TokenType header_specifier(Scanner *scanner, const char *header_str,
   // Discards the unnecessary header 'Header: ' portion
   scanner->start = scanner->current;
 
-  while (is_path_symbol(peek(scanner))) {
+  while (is_path_symbol(peek(scanner)) || peek(scanner) == ' ' ||
+         peek(scanner) == ',') {
     advance(scanner);
   }
 
@@ -293,6 +294,7 @@ HTTPRequest parse_request(const char *request_str) {
       break;
     default:
       printf("Unsupported request token type\n");
+      return request;
     }
   }
 
