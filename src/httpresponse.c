@@ -1,3 +1,4 @@
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -27,13 +28,20 @@ int compress_to_gzip(const char *input, int input_size, Byte *output,
   return zs.total_out;
 }
 
-static const char *construct_html_response(
-    const char *status, const char *content_type, int content_length,
-    const char *content_encoding, const char *content, Byte *compressed_content,
-    char *response_buff, size_t buffsize, size_t *response_length) {
+static const char *
+construct_html_response(const char *status, const char *connection_status,
+                        const char *content_type, int content_length,
+                        const char *content_encoding, const char *content,
+                        Byte *compressed_content, char *response_buff,
+                        size_t buffsize, size_t *response_length) {
   memset(response_buff, 0, buffsize);
   snprintf(response_buff, buffsize, "HTTP/1.1 %s\r\n", status);
 
+  if (connection_status != NULL) {
+    char buff[1024];
+    sprintf(buff, "Connection: %s\r\n", connection_status);
+    strcat(response_buff, buff);
+  }
   if (content_type != NULL) {
     char buff[1024];
     sprintf(buff, "Content-Type: %s\r\n", content_type);
@@ -77,6 +85,7 @@ static const char *process_post_response(HTTPRequest request,
   int content_length = 0;
   const char *content_type = NULL;
   const char *content_encoding = NULL;
+  const char *connection_status = NULL;
   const char *content = NULL;
 
   if (memcmp(request_target.start, "/files", 6) == 0) {
@@ -90,9 +99,17 @@ static const char *process_post_response(HTTPRequest request,
     }
   }
 
-  return construct_html_response(status, content_type, content_length,
-                                 content_encoding, content, NULL, response_buff,
-                                 buffsize, response_length);
+  if (request.connection.type != UNDEF) {
+    Token connection = request.connection;
+    char connection_str[connection.length + 1];
+    memcpy(connection_str, connection.start, connection.length);
+    connection_str[connection.length] = 0;
+    connection_status = connection_str;
+  }
+
+  return construct_html_response(
+      status, connection_status, content_type, content_length, content_encoding,
+      content, NULL, response_buff, buffsize, response_length);
 }
 
 static const char *process_get_response(HTTPRequest request,
@@ -109,6 +126,7 @@ static const char *process_get_response(HTTPRequest request,
   const char *content_type = NULL;
   const char *content = NULL;
   const char *content_encoding = NULL;
+  const char *connection_status = NULL;
   char file_buffer[buffsize];
   Byte compressed_buffer[buffsize];
   Byte *compressed_content = NULL;
@@ -166,20 +184,35 @@ static const char *process_get_response(HTTPRequest request,
       split = strtok(NULL, ", ");
     }
   }
+  char connection_str[16];
 
-  return construct_html_response(status, content_type, content_length,
-                                 content_encoding, content, compressed_content,
-                                 response_buff, buffsize, response_length);
+  if (request.connection.type != UNDEF) {
+    Token connection = request.connection;
+    memcpy(connection_str, connection.start, connection.length);
+    connection_str[connection.length] = 0;
+    connection_status = connection_str;
+  }
+
+  return construct_html_response(
+      status, connection_status, content_type, content_length, content_encoding,
+      content, compressed_content, response_buff, buffsize, response_length);
 }
 
 const char *respond(const char *request, char *response_buff, size_t buffsize,
-                    int fd, size_t *response_length) {
+                    int fd, size_t *response_length,
+                    bool *keep_connection_open) {
   HTTPRequest http_request = parse_request(request);
   const char *resp = "HTTP/1.1 404 Not Found\r\n\r\n";
   memcpy(response_buff, resp, strlen(resp));
   *response_length = strlen(resp);
 
   response_buff[strlen(resp)] = 0;
+
+  if (http_request.connection.type != UNDEF) {
+    if (memcmp(http_request.connection.start, "close", 5) == 0) {
+      *keep_connection_open = false;
+    }
+  }
 
   switch (http_request.type.type) {
   case GET:
@@ -194,6 +227,5 @@ const char *respond(const char *request, char *response_buff, size_t buffsize,
     break;
   }
 
-  // close(fd);
   return response_buff;
 }

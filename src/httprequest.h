@@ -15,6 +15,7 @@ typedef enum {
   HTTP_VERSION,
   CONTENT_TYPE,
   CONTENT_LENGTH,
+  CONNECTION,
   BODY,
   UNDEF,
 } TokenType;
@@ -35,6 +36,7 @@ typedef struct {
   Token accept_encoding;
   Token content_type;
   Token content_length;
+  Token connection;
   Token body;
 } HTTPRequest;
 

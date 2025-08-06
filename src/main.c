@@ -67,15 +67,20 @@ int main(int argc, char **argv) {
       char requestBuff[BUFSIZE];
       char responseBuff[BUFSIZE];
       size_t response_length = 0;
-      while (1) {
+      bool keep_connection_open = true;
+      while (keep_connection_open) {
         recv(client, requestBuff, BUFSIZE, 0);
-        respond(requestBuff, responseBuff, BUFSIZE, client, &response_length);
+        respond(requestBuff, responseBuff, BUFSIZE, client, &response_length,
+                &keep_connection_open);
         send(client, responseBuff, response_length, 0);
         memset(requestBuff, 0, BUFSIZE);
+        if (!keep_connection_open) {
+          close(client);
+        }
       }
       exit(0);
     } else {
-      // close(client);
+      close(client);
       waitpid(-1, NULL, WNOHANG);
     }
   }

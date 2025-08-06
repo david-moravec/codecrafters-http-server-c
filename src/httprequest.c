@@ -185,6 +185,10 @@ static TokenType content_length_specifier(Scanner *scanner) {
   return header_specifier(scanner, "Content-Length", CONTENT_LENGTH);
 }
 
+static TokenType connection_specifier(Scanner *scanner) {
+  return header_specifier(scanner, "Connection", CONNECTION);
+}
+
 static TokenType request_body_specifier(Scanner *scanner) {
   scanner->start = scanner->current;
 
@@ -222,6 +226,9 @@ static TokenType determine_header(Scanner *scanner) {
     if (result == UNDEF) {
       result = content_length_specifier(scanner);
     }
+    if (result == UNDEF) {
+      result = connection_specifier(scanner);
+    }
     break;
   }
   default:
@@ -250,6 +257,7 @@ void init_http_request(HTTPRequest *request) {
   request->accept_encoding = TOKEN_UNDEF;
   request->content_type = TOKEN_UNDEF;
   request->content_length = TOKEN_UNDEF;
+  request->connection = TOKEN_UNDEF;
   request->body = TOKEN_UNDEF;
 }
 
@@ -288,6 +296,9 @@ HTTPRequest parse_request(const char *request_str) {
       break;
     case CONTENT_LENGTH:
       request.content_length = token;
+      break;
+    case CONNECTION:
+      request.connection = token;
       break;
     case BODY:
       request.body = token;
