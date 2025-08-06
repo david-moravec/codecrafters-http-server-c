@@ -2,15 +2,36 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <zlib.h>
 
 #include "httprequest.h"
 #include "httpresponse.h"
 
-static const char *
-construct_html_response(const char *status, const char *content_type,
-                        int content_length, const char *content_encoding,
-                        const char *content, char *response_buff,
-                        size_t buffsize) {
+int compress_to_gzip(const char *input, int input_size, Byte *output,
+                     int output_size) {
+  z_stream zs;
+  zs.next_in = (Bytef *)input;
+  zs.avail_in = input_size;
+  zs.total_in = 0;
+  zs.next_out = output;
+  zs.avail_out = output_size;
+  zs.total_out = 0;
+  zs.zalloc = Z_NULL;
+  zs.opaque = Z_NULL;
+  zs.zfree = Z_NULL;
+
+  deflateInit2(&zs, Z_BEST_COMPRESSION, Z_DEFLATED, 15 + 16, 8,
+               Z_DEFAULT_STRATEGY);
+  deflate(&zs, Z_FINISH);
+  deflateEnd(&zs);
+  return zs.total_out;
+}
+
+static const char *construct_html_response(
+    const char *status, const char *content_type, int content_length,
+    const char *content_encoding, const char *content, Byte *compressed_content,
+    char *response_buff, size_t buffsize, size_t *response_length) {
+  memset(response_buff, 0, buffsize);
   snprintf(response_buff, buffsize, "HTTP/1.1 %s\r\n", status);
 
   if (content_type != NULL) {
@@ -18,7 +39,7 @@ construct_html_response(const char *status, const char *content_type,
     sprintf(buff, "Content-Type: %s\r\n", content_type);
     strcat(response_buff, buff);
   }
-  if (content_length >= 0) {
+  if (content_length > 0) {
     char buff[1024];
     sprintf(buff, "Content-Length: %d\r\n", content_length);
     strcat(response_buff, buff);
@@ -29,15 +50,23 @@ construct_html_response(const char *status, const char *content_type,
     strcat(response_buff, buff);
   }
   strcat(response_buff, "\r\n");
+  *response_length = strlen(response_buff);
   if (content != NULL) {
-    strcat(response_buff, content);
+    if (compressed_content != NULL) {
+      memcpy(response_buff + *response_length, compressed_content,
+             content_length);
+    } else {
+      strcat(response_buff, content);
+    }
   }
+  (*response_length) += content_length;
 
   return response_buff;
 }
 
 static const char *process_post_response(HTTPRequest request,
-                                         char *response_buff, size_t buffsize) {
+                                         char *response_buff, size_t buffsize,
+                                         size_t *response_length) {
   Token request_target = request.target;
   char request_target_null_terminated[request_target.length + 1];
   memcpy(request_target_null_terminated, request_target.start,
@@ -45,7 +74,7 @@ static const char *process_post_response(HTTPRequest request,
   request_target_null_terminated[request_target.length] = 0;
 
   const char *status = "404 Not Found";
-  int content_length = -1;
+  int content_length = 0;
   const char *content_type = NULL;
   const char *content_encoding = NULL;
   const char *content = NULL;
@@ -62,12 +91,13 @@ static const char *process_post_response(HTTPRequest request,
   }
 
   return construct_html_response(status, content_type, content_length,
-                                 content_encoding, content, response_buff,
-                                 buffsize);
+                                 content_encoding, content, NULL, response_buff,
+                                 buffsize, response_length);
 }
 
 static const char *process_get_response(HTTPRequest request,
-                                        char *response_buff, size_t buffsize) {
+                                        char *response_buff, size_t buffsize,
+                                        size_t *response_length) {
   Token request_target = request.target;
   char request_target_null_terminated[request_target.length + 1];
   memcpy(request_target_null_terminated, request_target.start,
@@ -75,11 +105,13 @@ static const char *process_get_response(HTTPRequest request,
   request_target_null_terminated[request_target.length] = 0;
 
   const char *status = "200 OK";
-  int content_length = -1;
+  int content_length = 0;
   const char *content_type = NULL;
   const char *content = NULL;
   const char *content_encoding = NULL;
   char file_buffer[buffsize];
+  Byte compressed_buffer[buffsize];
+  Byte *compressed_content = NULL;
 
   if (request_target.length == 1 && *request_target.start == '/') {
   } else if (memcmp(request_target.start, "/echo", 5) == 0) {
@@ -126,6 +158,9 @@ static const char *process_get_response(HTTPRequest request,
         memset(buff, 0, 5);
         memcpy(buff, split, 4);
         content_encoding = buff;
+        content_length = compress_to_gzip(content, strlen(content),
+                                          compressed_buffer, buffsize);
+        compressed_content = compressed_buffer;
         break;
       }
       split = strtok(NULL, ", ");
@@ -133,24 +168,27 @@ static const char *process_get_response(HTTPRequest request,
   }
 
   return construct_html_response(status, content_type, content_length,
-                                 content_encoding, content, response_buff,
-                                 buffsize);
+                                 content_encoding, content, compressed_content,
+                                 response_buff, buffsize, response_length);
 }
 
 const char *respond(const char *request, char *response_buff, size_t buffsize,
-                    int fd) {
+                    int fd, size_t *response_length) {
   HTTPRequest http_request = parse_request(request);
   const char *resp = "HTTP/1.1 404 Not Found\r\n\r\n";
   memcpy(response_buff, resp, strlen(resp));
+  *response_length = strlen(resp);
 
   response_buff[strlen(resp)] = 0;
 
   switch (http_request.type.type) {
   case GET:
-    return process_get_response(http_request, response_buff, buffsize);
+    return process_get_response(http_request, response_buff, buffsize,
+                                response_length);
     break;
   case POST:
-    return process_post_response(http_request, response_buff, buffsize);
+    return process_post_response(http_request, response_buff, buffsize,
+                                 response_length);
     break;
   default:
     break;

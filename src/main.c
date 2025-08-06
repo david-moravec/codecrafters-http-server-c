@@ -68,9 +68,10 @@ int main(int argc, char **argv) {
       f = fopen("./src/ahoj", "r");
       char requestBuff[BUFSIZE];
       char responseBuff[BUFSIZE];
+      size_t response_length = 0;
       recv(client, requestBuff, BUFSIZE, 0);
-      respond(requestBuff, responseBuff, BUFSIZE, client);
-      send(client, responseBuff, strlen(responseBuff), 0);
+      respond(requestBuff, responseBuff, BUFSIZE, client, &response_length);
+      send(client, responseBuff, response_length, 0);
       exit(0);
     } else {
       close(client);
