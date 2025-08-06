@@ -194,6 +194,6 @@ const char *respond(const char *request, char *response_buff, size_t buffsize,
     break;
   }
 
-  close(fd);
+  // close(fd);
   return response_buff;
 }

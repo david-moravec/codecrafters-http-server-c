@@ -64,17 +64,18 @@ int main(int argc, char **argv) {
 
     int pid;
     if ((pid = fork()) == 0) {
-      FILE *f;
-      f = fopen("./src/ahoj", "r");
       char requestBuff[BUFSIZE];
       char responseBuff[BUFSIZE];
       size_t response_length = 0;
-      recv(client, requestBuff, BUFSIZE, 0);
-      respond(requestBuff, responseBuff, BUFSIZE, client, &response_length);
-      send(client, responseBuff, response_length, 0);
+      while (1) {
+        recv(client, requestBuff, BUFSIZE, 0);
+        respond(requestBuff, responseBuff, BUFSIZE, client, &response_length);
+        send(client, responseBuff, response_length, 0);
+        memset(requestBuff, 0, BUFSIZE);
+      }
       exit(0);
     } else {
-      close(client);
+      // close(client);
       waitpid(-1, NULL, WNOHANG);
     }
   }
